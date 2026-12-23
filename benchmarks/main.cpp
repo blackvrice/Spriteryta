@@ -13,6 +13,9 @@
 #include <malloc.h>
 #include <windows.h>
 #include <psapi.h>
+#elif defined(__APPLE__)
+#include <malloc/malloc.h>
+#include <sys/resource.h>
 #else
 #include <malloc.h>
 #include <sys/resource.h>
@@ -28,6 +31,8 @@ std::size_t g_count = 0;
 std::size_t blockSize(void* p) {
 #if defined(_WIN32)
     return _msize(p);
+#elif defined(__APPLE__)
+    return malloc_size(p);
 #else
     return malloc_usable_size(p);
 #endif
@@ -279,7 +284,11 @@ int main(int argc, char** argv) {
 #else
     rusage u{};
     getrusage(RUSAGE_SELF, &u);
-    peak = static_cast<f64>(u.ru_maxrss) / 1024.0;
+#if defined(__APPLE__)
+    peak = static_cast<f64>(u.ru_maxrss) / (1024.0 * 1024.0); // 바이트
+#else
+    peak = static_cast<f64>(u.ru_maxrss) / 1024.0; // KiB
+#endif
 #endif
     std::printf("\nprocess peak working set: %.0f MiB\n", peak);
     return 0;

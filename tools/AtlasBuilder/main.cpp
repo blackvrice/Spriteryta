@@ -7,8 +7,13 @@
 #include <chrono>
 #include <cstdio>
 #include <iostream>
+#include <locale>
 #include <map>
+#include <optional>
 #include <set>
+#include <sstream>
+#include <string>
+#include <string_view>
 
 #include <serivexa/json/Json.hpp>
 
@@ -224,6 +229,18 @@ void printJson(Object o) {
     }
 }
 
+// 부동소수점 std::from_chars 는 Apple libc++ 에 없다 — 로캘에 영향받지 않는 스트림으로 읽는다. 전체가 숫자여야 한다
+std::optional<f32> parseF32(std::string_view s) {
+    std::istringstream in{std::string(s)};
+    in.imbue(std::locale::classic());
+    f32 v = 0.0f;
+    in >> std::noskipws >> v;
+    if (in.fail() || in.peek() != std::istringstream::traits_type::eof()) {
+        return std::nullopt;
+    }
+    return v;
+}
+
 SpritePivot parsePivot(const Options& o) {
     const auto t = o.text("pivot");
     if (!t || *t == "center") {
@@ -235,14 +252,12 @@ SpritePivot parsePivot(const Options& o) {
     if (*t == "top-left") {
         return SpritePivot::topLeft();
     }
-    f32 x = 0.0f;
-    f32 y = 0.0f;
-    const char* end = t->data() + t->size();
-    const auto a = std::from_chars(t->data(), end, x);
-    if (a.ec == std::errc{} && a.ptr != end && *a.ptr == ',') {
-        const auto b = std::from_chars(a.ptr + 1, end, y);
-        if (b.ec == std::errc{} && b.ptr == end) {
-            return SpritePivot::normalized(x, y);
+    const std::string_view text = *t;
+    if (const auto comma = text.find(','); comma != std::string_view::npos) {
+        const auto x = parseF32(text.substr(0, comma));
+        const auto y = parseF32(text.substr(comma + 1));
+        if (x && y) {
+            return SpritePivot::normalized(*x, *y);
         }
     }
     throw UsageError{"--pivot must be center, bottom-center, top-left or <x>,<y>"};

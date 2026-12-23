@@ -1,0 +1,68 @@
+@PACKAGE_INIT@
+
+# Spriteryta 패키지 설정.
+#   find_package(Spriteryta 0.1 CONFIG REQUIRED)                 # 코어만. 다른 SDK 가 필요 없다
+#   target_link_libraries(app PRIVATE Spriteryta::Spriteryta)
+#
+#   find_package(Spriteryta 0.1 CONFIG REQUIRED COMPONENTS IO)   # 파일 · JSON · 이미지
+#   target_link_libraries(app PRIVATE Spriteryta::IO)
+#
+# IO 가 정적 라이브러리면 Axiontela @SPRITERYTA_AXIONTELA_VERSION@ · Serivexa @SPRITERYTA_SERIVEXA_VERSION@ · Imagoryta @SPRITERYTA_IMAGORYTA_VERSION@ (정확히) 가 링크에 필요하다. 찾는 순서:
+#   1. 이미 있는 타깃   2. CMAKE_PREFIX_PATH · <Name>_DIR
+#   3. sdks.lock.json 에 고정된 압축 파일 (SPRITERYTA_SDK_ARCHIVE_DIRS 의 폴더 → 내려받기). 끄려면 -DSPRITERYTA_RESOLVE_SDKS=OFF
+# 공유 라이브러리 패키지는 이미 모두 담고 있어 아무것도 필요 없다.
+
+set(Spriteryta_GIT_COMMIT "@SPRITERYTA_GIT_COMMIT@")
+set(Spriteryta_LIBRARY_TYPE "@SPRITERYTA_LIBRARY_TYPE@")
+set(Spriteryta_HAS_IO "@SPRITERYTA_BUILD_IO@")
+
+include("${CMAKE_CURRENT_LIST_DIR}/SpriterytaTargets.cmake")
+set(Spriteryta_Core_FOUND TRUE)
+set(_sprt_targets Spriteryta::Spriteryta)
+
+if("IO" IN_LIST Spriteryta_FIND_COMPONENTS)
+    set(Spriteryta_IO_FOUND FALSE)
+    if(Spriteryta_HAS_IO)
+        set(_sprt_missing "")
+        if(Spriteryta_LIBRARY_TYPE STREQUAL "static")
+            if(NOT DEFINED SPRITERYTA_RESOLVE_SDKS)
+                set(SPRITERYTA_RESOLVE_SDKS ON)
+            endif()
+            macro(_spriteryta_need_sdk _name _version _target)
+                if(NOT TARGET ${_target})
+                    find_package(${_name} ${_version} EXACT CONFIG QUIET COMPONENTS ${ARGN})
+                    if(NOT ${_name}_FOUND AND SPRITERYTA_RESOLVE_SDKS)
+                        include("${CMAKE_CURRENT_LIST_DIR}/SdkDependency.cmake")
+                        spriteryta_find_sdk(${_name} LOCKFILE "${CMAKE_CURRENT_LIST_DIR}/sdks.lock.json" MODE PACKAGE COMPONENTS ${ARGN})
+                    endif()
+                    if(NOT ${_name}_FOUND)
+                        list(APPEND _sprt_missing "${_name} ${_version}")
+                    endif()
+                endif()
+            endmacro()
+            _spriteryta_need_sdk(Axiontela @SPRITERYTA_AXIONTELA_VERSION@ Axiontela::IO Base IO)
+            _spriteryta_need_sdk(Serivexa @SPRITERYTA_SERIVEXA_VERSION@ Serivexa::Json Json)
+            _spriteryta_need_sdk(Imagoryta @SPRITERYTA_IMAGORYTA_VERSION@ Imagoryta::Imagoryta)
+        endif()
+        if(NOT _sprt_missing)
+            include("${CMAKE_CURRENT_LIST_DIR}/SpriterytaIOTargets.cmake")
+            list(APPEND _sprt_targets Spriteryta::IO)
+            set(Spriteryta_IO_FOUND TRUE)
+        else()
+            list(JOIN _sprt_missing ", " _sprt_missing)
+            set(Spriteryta_NOT_FOUND_MESSAGE "Spriteryta::IO needs ${_sprt_missing} (add them to CMAKE_PREFIX_PATH)")
+        endif()
+    else()
+        set(Spriteryta_NOT_FOUND_MESSAGE "this Spriteryta package was built without the IO component")
+    endif()
+endif()
+
+# 패키지에는 Debug · Release 만 있다: RelWithDebInfo · MinSizeRel 소비자는 Release 를 쓴다 (Debug 런타임과 섞이지 않게)
+set_property(TARGET ${_sprt_targets} PROPERTY MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release)
+set_property(TARGET ${_sprt_targets} PROPERTY MAP_IMPORTED_CONFIG_MINSIZEREL Release)
+foreach(_sprt_c IN LISTS Spriteryta_FIND_COMPONENTS)
+    if(NOT _sprt_c STREQUAL "IO" AND NOT _sprt_c STREQUAL "Core")
+        set(Spriteryta_${_sprt_c}_FOUND FALSE)
+    endif()
+endforeach()
+check_required_components(Spriteryta)

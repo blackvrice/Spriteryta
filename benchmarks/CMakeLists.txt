@@ -1,0 +1,6 @@
+add_executable(spriteryta_bench main.cpp)
+target_link_libraries(spriteryta_bench PRIVATE Spriteryta::Spriteryta spriteryta_warnings)
+if(WIN32)
+    target_link_libraries(spriteryta_bench PRIVATE psapi)
+endif()
+target_compile_definitions(spriteryta_bench PRIVATE "SPRITERYTA_BENCH_CONFIG=\"$<CONFIG>\"")

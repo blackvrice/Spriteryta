@@ -1,0 +1,98 @@
+# Spriteryta CI — 빌드 · 시험 · 패키지 · 외부 소비자 시험 · 정적 분석.
+#
+# 주의: 정의만 되어 있고 0.1.0 작성 시점에 원격 러너에서 실행한 적이 없다 (docs/TEST_REPORT.md).
+# Axiontela v0.3.0 · Serivexa v0.2.0 · Imagoryta v0.1.0 의 태그와 Windows 패키지 릴리스가 먼저 있어야 한다 (docs/DEPENDENCIES.md).
+# core-only 작업은 다른 SDK 없이 돈다.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-core-only:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - run: cmake --preset windows-msvc-core
+      - run: cmake --build --preset windows-msvc-core-debug
+      - run: ctest --preset windows-msvc-core-debug
+
+  windows-msvc:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [windows-msvc, windows-msvc-shared]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - run: cmake --preset ${{ matrix.preset }}
+      - run: cmake --build --preset ${{ matrix.preset }}-debug
+      - run: cmake --build --preset ${{ matrix.preset }}-release
+      - run: ctest --preset ${{ matrix.preset }}-debug
+      - run: ctest --preset ${{ matrix.preset }}-release
+      - run: cmake -DPRESET=${{ matrix.preset }} -P tools/package.cmake
+      - name: Consumer test
+        shell: pwsh
+        run: |
+          $pkg = Get-ChildItem out/packages -Directory | Where-Object Name -notmatch 'symbols' | Select-Object -First 1
+          cmake "-DPACKAGE_DIR=$($pkg.FullName)" -P tools/test_consumer.cmake
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spriteryta-${{ matrix.preset }}
+          path: |
+            out/packages/*.zip
+            out/packages/*.sha256
+
+  windows-msvc-asan:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - run: cmake --preset windows-msvc-asan
+      - run: cmake --build --preset windows-msvc-asan-debug
+      - run: ctest --preset windows-msvc-asan-debug
+
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, preset: linux-gcc, cxx: g++-14, configs: "debug release" }
+          - { os: ubuntu-24.04, preset: linux-gcc-shared, cxx: g++-14, configs: "debug release" }
+          - { os: ubuntu-24.04, preset: linux-gcc-asan, cxx: g++-14, configs: "debug" }
+          - { os: macos-15, preset: macos-clang, cxx: clang++, configs: "debug release" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update && sudo apt-get install -y ninja-build g++-14; else brew install ninja; fi
+      - name: Build the other SDKs from source
+        run: |
+          build() { # 이름 태그 추가 옵션
+            name=$1; tag=$2; shift 2
+            git clone --depth 1 --branch "$tag" "https://github.com/blackvrice/$name.git" "$RUNNER_TEMP/$name"
+            cmake -S "$RUNNER_TEMP/$name" -B "$RUNNER_TEMP/$name-build" -G "Ninja Multi-Config" -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} \
+              -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/sdk" -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdk" "$@"
+            for c in Debug Release; do cmake --build "$RUNNER_TEMP/$name-build" --config $c && cmake --install "$RUNNER_TEMP/$name-build" --config $c; done
+          }
+          set -e
+          build Axiontela v0.3.0 -DAXIONTELA_BUILD_TESTS=OFF -DAXIONTELA_BUILD_EXAMPLES=OFF
+          build Serivexa v0.2.0 -DSERIVEXA_BUILD_TESTS=OFF -DSERIVEXA_BUILD_EXAMPLES=OFF -DSERIVEXA_AXIONTELA_MODE=SYSTEM
+          build Imagoryta v0.1.0 -DIMAGORYTA_BUILD_TESTS=OFF -DIMAGORYTA_BUILD_EXAMPLES=OFF -DIMAGORYTA_AXIONTELA_MODE=SYSTEM
+      - name: Build and test
+        run: |
+          set -e
+          cmake --preset ${{ matrix.preset }} -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/sdk"
+          for c in ${{ matrix.configs }}; do
+            cmake --build --preset ${{ matrix.preset }}-$c
+            ctest --preset ${{ matrix.preset }}-$c
+          done

@@ -1,0 +1,9 @@
+# 정적 분석: scripts/tidy.sh 로 src · tools 를 검사한다. 경고는 0 이어야 한다.
+Checks: >
+  clang-analyzer-*,bugprone-*,performance-*,
+  -bugprone-easily-swappable-parameters,-bugprone-exception-escape,-bugprone-narrowing-conversions,-bugprone-unchecked-optional-access,
+  -performance-enum-size,-performance-inefficient-string-concatenation,-clang-analyzer-optin.core.EnumCastOutOfRange
+WarningsAsErrors: '*'
+# MSVC 명령줄의 /Zc:preprocessor 를 clang 이 모른다
+ExtraArgs: ['-Wno-unused-command-line-argument']
+HeaderFilterRegex: 'include[/\\]spriteryta'

@@ -1,7 +1,7 @@
 # Spriteryta CI — 빌드 · 시험 · 패키지 · 외부 소비자 시험 · 정적 분석.
 #
 # 주의: 정의만 되어 있고 0.1.0 작성 시점에 원격 러너에서 실행한 적이 없다 (docs/TEST_REPORT.md).
-# Axiontela v0.3.0 · Serivexa v0.2.0 · Imagoryta v0.1.0 의 태그와 Windows 패키지 릴리스가 먼저 있어야 한다 (docs/DEPENDENCIES.md).
+# Axiontela v0.3.1 · Serivexa v0.2.0 · Imagoryta v0.1.0 의 태그와 Windows 패키지 릴리스가 먼저 있어야 한다 (docs/DEPENDENCIES.md).
 # core-only 작업은 다른 SDK 없이 돈다.
 name: ci
 
@@ -80,12 +80,16 @@ jobs:
           build() { # 이름 태그 추가 옵션
             name=$1; tag=$2; shift 2
             git clone --depth 1 --branch "$tag" "https://github.com/blackvrice/$name.git" "$RUNNER_TEMP/$name"
+            # 이 태그들의 잠금 파일은 Axiontela 0.3.0 을 EXACT 로 찾는다 — ABI 가 같은 0.3.1 로 바꿔 한 벌만 쓴다
+            for lock in "$RUNNER_TEMP/$name"/*.lock.json; do
+              if [ -f "$lock" ]; then sed -i '/"Axiontela": {/,/}/s/"version": "0\.3\.0"/"version": "0.3.1"/' "$lock"; fi
+            done
             cmake -S "$RUNNER_TEMP/$name" -B "$RUNNER_TEMP/$name-build" -G "Ninja Multi-Config" -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} \
               -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/sdk" -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdk" "$@"
             for c in Debug Release; do cmake --build "$RUNNER_TEMP/$name-build" --config $c && cmake --install "$RUNNER_TEMP/$name-build" --config $c; done
           }
           set -e
-          build Axiontela v0.3.0 -DAXIONTELA_BUILD_TESTS=OFF -DAXIONTELA_BUILD_EXAMPLES=OFF
+          build Axiontela v0.3.1 -DAXIONTELA_BUILD_TESTS=OFF -DAXIONTELA_BUILD_EXAMPLES=OFF
           build Serivexa v0.2.0 -DSERIVEXA_BUILD_TESTS=OFF -DSERIVEXA_BUILD_EXAMPLES=OFF -DSERIVEXA_AXIONTELA_MODE=SYSTEM
           build Imagoryta v0.1.0 -DIMAGORYTA_BUILD_TESTS=OFF -DIMAGORYTA_BUILD_EXAMPLES=OFF -DIMAGORYTA_AXIONTELA_MODE=SYSTEM
       - name: Build and test

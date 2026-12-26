@@ -82,7 +82,7 @@ jobs:
             git clone --depth 1 --branch "$tag" "https://github.com/blackvrice/$name.git" "$RUNNER_TEMP/$name"
             # 이 태그들의 잠금 파일은 Axiontela 0.3.0 을 EXACT 로 찾는다 — ABI 가 같은 0.3.1 로 바꿔 한 벌만 쓴다
             for lock in "$RUNNER_TEMP/$name"/*.lock.json; do
-              if [ -f "$lock" ]; then sed -i '/"Axiontela": {/,/}/s/"version": "0\.3\.0"/"version": "0.3.1"/' "$lock"; fi
+              if [ -f "$lock" ]; then sed -i.bak '/"Axiontela": {/,/}/s/"version": "0\.3\.0"/"version": "0.3.1"/' "$lock"; fi
             done
             cmake -S "$RUNNER_TEMP/$name" -B "$RUNNER_TEMP/$name-build" -G "Ninja Multi-Config" -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} \
               -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/sdk" -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdk" "$@"

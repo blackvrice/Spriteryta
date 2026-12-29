@@ -13,7 +13,7 @@ endfunction()
 
 spriteryta_add_test(spriteryta_unit_tests LABEL unit SOURCES
     unit/test_sprite.cpp unit/test_sheet.cpp unit/test_packing.cpp unit/test_atlas.cpp unit/test_animation.cpp
-    unit/test_direction.cpp unit/test_drawdata.cpp unit/test_binary.cpp)
+    unit/test_direction.cpp unit/test_drawdata.cpp unit/test_binary.cpp unit/test_v0_2.cpp)
 spriteryta_add_test(spriteryta_regression_tests LABEL regression SOURCES
     regression/test_restore.cpp regression/test_properties.cpp regression/test_golden.cpp)
 spriteryta_add_test(spriteryta_allocation_tests LABEL unit SOURCES unit/test_allocation.cpp)

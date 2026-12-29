@@ -12,6 +12,7 @@
 #include <spriteryta/direction/Direction.hpp>
 #include <spriteryta/packing/Packer.hpp>
 #include <spriteryta/runtime/DrawData.hpp>
+#include <spriteryta/runtime/NineSlice.hpp>
 #include <spriteryta/serialization/Binary.hpp>
 #include <spriteryta/sheet/SpriteSheet.hpp>
 #include <spriteryta/sprite/SpriteCollection.hpp>
